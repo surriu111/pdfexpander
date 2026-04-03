@@ -3,12 +3,23 @@ import { PDFDocument } from "pdf-lib";
 export async function POST(req: Request) {
   try {
     const formData = await req.formData();
-    const file = formData.get("file") as File | null;
-    const mode = formData.get("mode") as string | null;
 
-    if (!file || !mode) {
+    const file = formData.get("file") as File | null;
+    const mode = (formData.get("mode") as string) || "annotate";
+    const side = (formData.get("side") as string) || "right";
+    const margin = Number(formData.get("margin")) || 120;
+
+    console.log("API received:", {
+      hasFile: !!file,
+      fileName: file?.name,
+      mode,
+      side,
+      margin,
+    });
+
+    if (!file) {
       return Response.json(
-        { success: false, message: "Missing file or mode" },
+        { success: false, message: "Missing file" },
         { status: 400 }
       );
     }
@@ -17,33 +28,44 @@ export async function POST(req: Request) {
     const originalPdf = await PDFDocument.load(bytes);
     const newPdf = await PDFDocument.create();
 
-    const pages = await newPdf.copyPages(
-      originalPdf,
-      originalPdf.getPageIndices()
-    );
+    const originalPages = originalPdf.getPages();
 
-    for (const page of pages) {
-      const { width, height } = page.getSize();
+    for (const originalPage of originalPages) {
+      const { width, height } = originalPage.getSize();
+      const embeddedPage = await newPdf.embedPage(originalPage);
 
       if (mode === "annotate") {
-        const marginRight = 140;
-        const scale = 0.8;
+        let newWidth = width;
+        let offsetX = 0;
 
-        const embeddedPage = await newPdf.embedPage(page);
-        const scaledWidth = width * scale;
-        const scaledHeight = height * scale;
+        if (side === "right") {
+          newWidth = width + margin;
+          offsetX = 0;
+        } else if (side === "left") {
+          newWidth = width + margin;
+          offsetX = margin;
+        } else if (side === "both") {
+          newWidth = width + margin * 2;
+          offsetX = margin;
+        }
 
-        const newPage = newPdf.addPage([width + marginRight, height]);
+        const newPage = newPdf.addPage([newWidth, height]);
 
         newPage.drawPage(embeddedPage, {
-          x: 20,
-          y: (height - scaledHeight) / 2,
-          xScale: scale,
-          yScale: scale,
+          x: offsetX,
+          y: 0,
+          width,
+          height,
         });
       } else {
-        // 暂时先不给 spacing 做真实处理，先原样输出
-        newPdf.addPage([width, height]).drawPage(await newPdf.embedPage(page));
+        const newPage = newPdf.addPage([width, height]);
+
+        newPage.drawPage(embeddedPage, {
+          x: 0,
+          y: 0,
+          width,
+          height,
+        });
       }
     }
 
@@ -57,7 +79,8 @@ export async function POST(req: Request) {
       },
     });
   } catch (error) {
-    console.error(error);
+    console.error("PDF processing error:", error);
+
     return Response.json(
       { success: false, message: "Failed to process PDF" },
       { status: 500 }
