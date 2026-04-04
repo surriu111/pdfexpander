@@ -10,18 +10,12 @@ export default function Home() {
   const [error, setError] = useState("");
   const [side, setSide] = useState("right");
   const [margin, setMargin] = useState(120);
+  const [hoverMode, setHoverMode] = useState<string | null>(null);
 
   const annotateInputRef = useRef<HTMLInputElement>(null);
   const spacingInputRef = useRef<HTMLInputElement>(null);
 
   const handleFile = async (selectedFile: File, mode: string) => {
-    console.log("handleFile called with:", {
-      fileName: selectedFile?.name,
-      mode,
-      side,
-      margin,
-    });
-
     setLoading(true);
     setError("");
 
@@ -70,46 +64,62 @@ export default function Home() {
         一键优化 PDF 排版，方便导入 GoodNotes / Notability 做笔记
       </p>
 
-      <div className="mb-8 w-full max-w-md">
-        <label className="block text-sm mb-2">留白位置</label>
-        <div className="flex gap-4 mb-4">
-          {["left", "right", "both"].map((s) => (
-            <button
-              key={s}
-              type="button"
-              onClick={() => setSide(s)}
-              className={`px-4 py-2 rounded-lg border ${
-                side === s ? "bg-black text-white" : "bg-white"
-              }`}
-            >
-              {s === "left" ? "左侧" : s === "right" ? "右侧" : "双侧"}
-            </button>
-          ))}
-        </div>
-
-        <label className="block text-sm mb-2">留白宽度：{margin}px</label>
-        <input
-          type="range"
-          min={60}
-          max={200}
-          step={20}
-          value={margin}
-          onChange={(e) => setMargin(Number(e.target.value))}
-          className="w-full"
-        />
-      </div>
-
       <div className="flex gap-6 flex-col md:flex-row">
-        <div className="border rounded-2xl p-6 w-80 shadow-sm">
+        {/* 批注模式 */}
+        <div
+          className="border rounded-2xl p-6 w-80 shadow-sm transition hover:shadow-lg"
+          onMouseEnter={() => setHoverMode("annotate")}
+          onMouseLeave={() => setHoverMode(null)}
+        >
           <h2 className="text-xl font-semibold mb-2">批注模式</h2>
           <p className="text-sm text-gray-500 mb-4">
             保留原版内容，在页边增加可写空间
           </p>
 
+          {hoverMode === "annotate" && (
+            <div className="mb-4 border-t pt-4">
+              <label className="block text-sm mb-2">留白位置</label>
+
+              <div className="flex gap-3 mb-4">
+                {["left", "right", "both"].map((s) => (
+                  <button
+                    key={s}
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSide(s);
+                    }}
+                    className={`px-3 py-1 rounded-lg border ${
+                      side === s ? "bg-black text-white" : "bg-white"
+                    }`}
+                  >
+                    {s === "left" ? "左侧" : s === "right" ? "右侧" : "双侧"}
+                  </button>
+                ))}
+              </div>
+
+              <label className="block text-sm mb-2">
+                留白宽度：{margin}px
+              </label>
+
+              <input
+                type="range"
+                min={60}
+                max={200}
+                step={20}
+                value={margin}
+                onChange={(e) => setMargin(Number(e.target.value))}
+                onClick={(e) => e.stopPropagation()}
+                className="w-full"
+              />
+            </div>
+          )}
+
           <button
             type="button"
             onClick={() => annotateInputRef.current?.click()}
             className="rounded-xl bg-black text-white px-4 py-2 hover:opacity-90 transition"
+            disabled={loading}
           >
             上传 PDF
           </button>
@@ -121,29 +131,28 @@ export default function Home() {
             className="hidden"
             onChange={(e) => {
               const selectedFile = e.target.files?.[0];
-              console.log("annotate input onChange:", selectedFile?.name);
-
               if (selectedFile) {
                 handleFile(selectedFile, "annotate");
               }
-
               e.currentTarget.value = "";
             }}
           />
         </div>
 
-        <div className="border rounded-2xl p-6 w-80 shadow-sm">
-          <h2 className="text-xl font-semibold mb-2">行间笔记模式</h2>
+        {/* 行间笔记模式 */}
+        <div className="border rounded-2xl p-6 w-80 shadow-sm transition hover:shadow-lg">
+          <h2 className="text-xl font-semibold mb-2">自由笔记模式</h2>
           <p className="text-sm text-gray-500 mb-4">
-            拉开行距，方便在句子之间做笔记
+            自由选择区域扩展，适合精细标注与学习
           </p>
 
           <button
             type="button"
-            onClick={() => spacingInputRef.current?.click()}
+            onClick={() => router.push("/stretch")}
             className="rounded-xl bg-black text-white px-4 py-2 hover:opacity-90 transition"
+            disabled={loading}
           >
-            上传 PDF
+            进入模式
           </button>
 
           <input
@@ -153,12 +162,9 @@ export default function Home() {
             className="hidden"
             onChange={(e) => {
               const selectedFile = e.target.files?.[0];
-              console.log("spacing input onChange:", selectedFile?.name);
-
               if (selectedFile) {
                 handleFile(selectedFile, "spacing");
               }
-
               e.currentTarget.value = "";
             }}
           />
@@ -171,11 +177,7 @@ export default function Home() {
         </div>
       )}
 
-      {error && (
-        <div className="mt-8 text-sm text-red-600">
-          {error}
-        </div>
-      )}
+      {error && <div className="mt-8 text-sm text-red-600">{error}</div>}
     </main>
   );
 }
